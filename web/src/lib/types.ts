@@ -54,7 +54,7 @@ export interface ProjectPathRule {
   id: string;
   project_id: string;
   path_prefix: string;
-  mode: "no_auth" | "token";
+  mode: "no_auth" | "token" | "token_body";
   // External sources admitted for this prefix only (admin-set, token mode).
   allow_cidrs: string[];
   created_at: string;

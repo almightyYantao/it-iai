@@ -899,6 +899,13 @@ func (d *Deployer) syncPathRuleIngressRoute(ctx context.Context, slug string, ho
 				"name":      "iai-api-token-verify",
 				"namespace": "oauth2-proxy",
 			})
+		case "token_body":
+			// Same verifier, but Traefik forwards the request body so the
+			// token can be read from JSON header.token.
+			mws = append(mws, map[string]any{
+				"name":      BodyTokenMiddlewareName,
+				"namespace": "oauth2-proxy",
+			})
 		case "no_auth":
 			// no extra middleware — just the allow-list
 		default:
@@ -1646,4 +1653,45 @@ func (q Quota) requirements() corev1.ResourceRequirements {
 			corev1.ResourceMemory: parseOr(q.MemLimit, DefaultQuota.MemLimit),
 		},
 	}
+}
+
+// BodyTokenMiddlewareName is the cluster-wide ForwardAuth used by token_body
+// path rules. Like iai-api-token-verify, plus the request body (1 MiB cap).
+const BodyTokenMiddlewareName = "iai-api-token-verify-body"
+
+// EnsureBodyTokenMiddleware creates/updates that middleware next to the
+// existing iai-api-token-verify, reusing its verifier address.
+func (d *Deployer) EnsureBodyTokenMiddleware(ctx context.Context) error {
+	res := d.dyn.Resource(middlewareGVR).Namespace("oauth2-proxy")
+	base, err := res.Get(ctx, "iai-api-token-verify", metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("read iai-api-token-verify: %w", err)
+	}
+	addr, _, _ := unstructured.NestedString(base.Object, "spec", "forwardAuth", "address")
+	if addr == "" {
+		return fmt.Errorf("iai-api-token-verify has no forwardAuth address")
+	}
+	body := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "traefik.io/v1alpha1",
+		"kind":       "Middleware",
+		"metadata": map[string]any{"name": BodyTokenMiddlewareName, "namespace": "oauth2-proxy",
+			"labels": map[string]any{"vibedeploy.io/managed": "true"}},
+		"spec": map[string]any{"forwardAuth": map[string]any{
+			"address":            addr,
+			"trustForwardHeader": true,
+			"forwardBody":        true,
+			"maxBodySize":        int64(1 << 20),
+		}},
+	}}
+	cur, err := res.Get(ctx, BodyTokenMiddlewareName, metav1.GetOptions{})
+	if apierr.IsNotFound(err) {
+		_, err = res.Create(ctx, body, metav1.CreateOptions{})
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	body.SetResourceVersion(cur.GetResourceVersion())
+	_, err = res.Update(ctx, body, metav1.UpdateOptions{})
+	return err
 }

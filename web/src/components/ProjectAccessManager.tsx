@@ -16,7 +16,7 @@ import type { CIDRPreset, Project, ProjectPathRule } from "../lib/types";
 // preset and path rules on the right. External sources live on a single rule,
 // never on the whole project, and force token mode.
 
-type Mode = "no_auth" | "token";
+type Mode = "no_auth" | "token" | "token_body";
 type Notify = (ok: boolean, text: string) => void;
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
@@ -220,7 +220,7 @@ function ProjectPane({ project, presets, notify }: { project: Project; presets: 
 function ModeBadge({ mode }: { mode: Mode }) {
   const { t } = useI18n();
   return (
-    <Badge variant={mode === "token" ? "info" : "warning"}>
+    <Badge variant={mode === "no_auth" ? "warning" : "info"}>
       {t(`pa.mode.${mode}`)}
     </Badge>
   );
@@ -293,7 +293,7 @@ function RuleForm({ slug, rule, notify, onClose }: { slug: string; rule?: Projec
   const toggleExt = () => {
     const next = !extOn;
     setExtOn(next);
-    if (next) setMode("token"); // external sources always need the token
+    if (next && mode === "no_auth") setMode("token"); // external sources always need a token
   };
 
   return (
@@ -306,8 +306,8 @@ function RuleForm({ slug, rule, notify, onClose }: { slug: string; rule?: Projec
 
       <div>
         <Label className="mb-1.5 block text-[12px]">{t("pa.rule.mode")}</Label>
-        <div className="grid grid-cols-2 gap-2">
-          {(["token", "no_auth"] as Mode[]).map((m) => {
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {(["token", "token_body", "no_auth"] as Mode[]).map((m) => {
             const disabled = extOn && m === "no_auth";
             return (
               <Button

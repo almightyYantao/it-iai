@@ -11,6 +11,9 @@ type Dict = Record<string, string>;
 const STORAGE_KEY = "iai.locale";
 
 const zh: Dict = {
+  "pa.mode.token_body": "Token（请求体）",
+  "pa.mode.token_body.hint": "请求头 Bearer，或 JSON 体 header.token（Meegle）",
+  "apiAccess.rules.mode.token_body": "Token（请求体）",
   "projects.search": "搜索项目名、slug 或负责人",
   "projects.search.empty": "没有匹配「{{q}}」的项目",
   "nav.ops": "运维监控",
@@ -683,6 +686,9 @@ const zh: Dict = {
 };
 
 const en: Dict = {
+  "pa.mode.token_body": "Token (body)",
+  "pa.mode.token_body.hint": "Bearer header, or JSON body header.token (Meegle)",
+  "apiAccess.rules.mode.token_body": "Token (body)",
   "projects.search": "Search name, slug or owner",
   "projects.search.empty": "No projects match \u201c{{q}}\u201d",
   "nav.ops": "Ops",

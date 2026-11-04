@@ -82,7 +82,8 @@ func (s *Server) Routes() http.Handler {
 	// Internal endpoints for Traefik ForwardAuth (called only from cluster network).
 	r.Get("/internal/auth/check", s.handleAuthCheck)
 	// Token-mode path rule verification — see handleInternalVerifyAPIToken.
-	r.Get("/v1/_internal/verify-api-token", s.handleInternalVerifyAPIToken)
+	// Any method: with forwardBody Traefik forwards the original method (POST).
+	r.HandleFunc("/v1/_internal/verify-api-token", s.handleInternalVerifyAPIToken)
 	// Public: the one-time token in the path is the credential.
 	r.Get("/v1/agent-join/{token}/install.sh", s.handleAgentInstallScript)
 	// Public: the single-use ticket is the credential (WebSocket can't send headers).
