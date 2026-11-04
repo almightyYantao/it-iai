@@ -2,7 +2,7 @@
 # prune-images.sh — reclaim disk from build leftovers, on a schedule.
 #
 # Run on the PLATFORM node, from cron:
-#     0 4 * * 0 /opt/it-iai/deploy/prune-images.sh >> /var/log/it-iai-prune.log 2>&1
+#     0 4 * * * /opt/it-iai/deploy/prune-images.sh >> /var/log/it-iai-prune.log 2>&1
 #
 # Why this exists: every deploy runs nixpacks, which leaves behind an image and
 # a pile of build cache. Nothing ever removed them, so the node accumulated
@@ -22,7 +22,7 @@ set -uo pipefail
 
 # Images and cache younger than this are kept so routine rebuilds still hit
 # warm layers. A week covers the normal iterate-on-a-project rhythm.
-KEEP_WINDOW="${KEEP_WINDOW:-168h}"
+KEEP_WINDOW="${KEEP_WINDOW:-72h}"
 
 # Above this, the retention window is abandoned and everything unused goes.
 # Set below kubelet's image-GC high-water mark (85%) so this script wins the
