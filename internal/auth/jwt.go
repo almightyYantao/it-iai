@@ -17,7 +17,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// JWTVerifier verifies Keycloak-issued RS256 access tokens against a JWKS
+// JWTVerifier verifies Keycloak-issued RS256 / PS256 access tokens against a JWKS
 // endpoint. Keys are cached for 10 minutes and refreshed on miss.
 //
 // Disabled state: Enabled() returns false when issuer or jwksURL is empty,
@@ -74,6 +74,9 @@ func (c *Claims) DisplayName() string {
 	return c.PreferredUsername
 }
 
+// allowedJWTAlgs is the signing-algorithm allow-list for Keycloak tokens.
+var allowedJWTAlgs = []string{"RS256", "PS256"}
+
 func NewJWTVerifier(issuer, audience, jwksURL string) *JWTVerifier {
 	return &JWTVerifier{
 		issuer:   strings.TrimRight(issuer, "/"),
@@ -92,12 +95,17 @@ func (v *JWTVerifier) Verify(ctx context.Context, raw string) (*Claims, error) {
 		return nil, errors.New("jwt verifier not configured")
 	}
 	tok, err := jwt.ParseWithClaims(raw, &Claims{}, func(t *jwt.Token) (interface{}, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodRSA); !ok {
+		// Keycloak realms are moving from RS256 to PS256; both verify with
+		// the same *rsa.PublicKey from JWKS. Anything else (HS*, ES*, none)
+		// is rejected here and by WithValidMethods below.
+		switch t.Method.(type) {
+		case *jwt.SigningMethodRSA, *jwt.SigningMethodRSAPSS:
+		default:
 			return nil, fmt.Errorf("unexpected signing method %s", t.Method.Alg())
 		}
 		kid, _ := t.Header["kid"].(string)
 		return v.keyFor(ctx, kid)
-	}, jwt.WithIssuer(v.issuer))
+	}, jwt.WithIssuer(v.issuer), jwt.WithValidMethods(allowedJWTAlgs))
 	if err != nil {
 		return nil, err
 	}
