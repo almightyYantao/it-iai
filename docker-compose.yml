@@ -83,8 +83,9 @@ services:
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: vibedeploy
-      MINIO_ROOT_PASSWORD: vibedeploypw
+      # Real credentials go in .env (never committed); the defaults are for local dev only.
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-vibedeploy}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-vibedeploypw}
     ports:
       - "9000:9000"
       - "9001:9001"
@@ -103,7 +104,7 @@ services:
         condition: service_healthy
     entrypoint: >
       sh -c "
-        mc alias set local http://minio:9000 vibedeploy vibedeploypw &&
+        mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-vibedeploy} ${MINIO_ROOT_PASSWORD:-vibedeploypw} &&
         mc mb -p local/vibedeploy-source || true &&
         mc mb -p local/vibedeploy-buildcache || true &&
         mc mb -p local/app-storage || true &&
