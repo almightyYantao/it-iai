@@ -5,6 +5,7 @@ export type ProjectStatus =
   | "running"
   | "stopped"
   | "error"
+  | "sleeping"
   | "deleting";
 
 export type DeploymentStatus =
@@ -233,3 +234,8 @@ export interface EgressRule {
 }
 
 export interface Quota { cpu_request: string; mem_request: string; cpu_limit: string; mem_limit: string }
+export interface IdleSettings { enabled: boolean; days: number; warn_days: number; tracking_since?: string }
+export interface ProjectIdle {
+  enabled: boolean; days: number; warn_days: number; tracking: boolean; exempt: boolean;
+  last_activity: string; slept_at?: string | null; sleeps_at?: string; can_manage: boolean; can_admin: boolean;
+}

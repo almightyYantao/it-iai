@@ -1,4 +1,4 @@
-import type { EgressMode, EgressProxyStatus, EgressRule, Quota } from "./types";
+import type { EgressMode, EgressProxyStatus, EgressRule, IdleSettings, ProjectIdle, Quota } from "./types";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import type {
   AdminUser,
@@ -195,6 +195,12 @@ export const api = {
   putQuotaDefaults: (q: Quota) => request<unknown>("PUT", "/v1/admin/quota-defaults", q),
   projectQuota: (slug: string) => request<{ override: Quota; effective: Quota; can_edit: boolean }>("GET", `/v1/projects/${encodeURIComponent(slug)}/quota`),
   putProjectQuota: (slug: string, q: Quota) => request<unknown>("PUT", `/v1/projects/${encodeURIComponent(slug)}/quota`, q),
+  idleSettings: () => request<IdleSettings>("GET", "/v1/admin/idle-settings"),
+  putIdleSettings: (b: Pick<IdleSettings, "enabled" | "days" | "warn_days">) => request<IdleSettings>("PUT", "/v1/admin/idle-settings", b),
+  projectIdle: (slug: string) => request<ProjectIdle>("GET", `/v1/projects/${encodeURIComponent(slug)}/idle`),
+  putProjectIdle: (slug: string, exempt: boolean) => request<unknown>("PUT", `/v1/projects/${encodeURIComponent(slug)}/idle`, { exempt }),
+  wakeProject: (slug: string) => request<unknown>("POST", `/v1/projects/${encodeURIComponent(slug)}/wake`),
+  sleepProject: (slug: string) => request<unknown>("POST", `/v1/projects/${encodeURIComponent(slug)}/sleep`),
   projectPods: (slug: string) => request<{ pods: { name: string; node: string; phase: string; started_at?: string; containers: { name: string; ready: boolean; restarts: number; state: string }[] }[]; can_exec: boolean }>("GET", `/v1/projects/${encodeURIComponent(slug)}/pods`),
   execTicket: (slug: string, pod: string, container: string) => request<{ ticket: string }>("POST", `/v1/projects/${encodeURIComponent(slug)}/exec-ticket`, { pod, container }),
   listVolumes: (slug: string) => request<{ volumes: { path: string; size_gi: number }[]; can_edit: boolean; storage_ready?: boolean; status?: { path: string; phase: string; capacity: string }[] }>("GET", `/v1/projects/${encodeURIComponent(slug)}/volumes`),

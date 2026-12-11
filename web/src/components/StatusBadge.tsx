@@ -16,6 +16,7 @@ const toneOf: Record<string, Tone> = {
   pending: "idle",
   created: "idle",
   stopped: "idle",
+  sleeping: "idle",
   superseded: "idle",
   failed: "fail",
   error: "fail",
