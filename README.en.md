@@ -72,7 +72,7 @@ Turn internal tools / demos / AI agents from "runs only on my laptop" into "a UR
 Copy and paste the whole line into a terminal:
 
 ```bash
-rm -rf ~/iai-skill && git clone https://github.com/almightyYantao/it-iai-skill.git ~/iai-skill && bash ~/iai-skill/install.sh install
+curl -fsSL https://raw.githubusercontent.com/almightyYantao/it-iai-skill/main/install.sh | bash
 ```
 
 Idempotent — paste the same line to upgrade later.
