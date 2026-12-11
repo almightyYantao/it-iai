@@ -246,6 +246,18 @@ func (s *Store) UpdateProjectStatus(ctx context.Context, id uuid.UUID, status mo
 	return err
 }
 
+// SetHealthStatus is the health reconciler's write. It only moves projects
+// that are still in a state the reconciler owns: the list it worked from may
+// be seconds old, and a project put to sleep (or deleted) in between must
+// not be flipped back. 'running' also bumps last_active_at.
+func (s *Store) SetHealthStatus(ctx context.Context, id uuid.UUID, status model.ProjectStatus) (bool, error) {
+	const q = `UPDATE projects SET status = $2::text,
+	             last_active_at = CASE WHEN $2::text = 'running' THEN now() ELSE last_active_at END
+	           WHERE id = $1 AND deleted_at IS NULL AND status IN ('running','stopped','error')`
+	tag, err := s.Pool.Exec(ctx, q, id, string(status))
+	return tag.RowsAffected() > 0, err
+}
+
 // SetProjectStatusOnly updates the status column WITHOUT bumping last_active_at.
 // Used by the periodic health-reconcile loop — flipping a project to 'stopped'
 // or 'error' shouldn't lie and say it was active just now.

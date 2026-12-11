@@ -80,7 +80,7 @@ func (r *Reconciler) runHealthLoop(ctx context.Context) {
 //
 // Rules:
 //
-//	pod Ready  → status='running'  (bumps last_active_at via UpdateProjectStatus)
+//	pod Ready  → status='running'  (bumps last_active_at via SetHealthStatus)
 //	not Ready  → status='stopped'  (no timestamp bump — we observed it down)
 //	probe err  → no-op             (likely "deployment not found" because the
 //	                                project was never successfully deployed;
@@ -108,12 +108,10 @@ func (r *Reconciler) reconcileProjectHealth(ctx context.Context) {
 		if desired == p.Status {
 			continue
 		}
-		if desired == string(model.ProjectRunning) {
-			// Flip up — also bump last_active_at because we just confirmed alive.
-			_ = r.srv.store.UpdateProjectStatus(ctx, p.ID, model.ProjectStatus(desired))
-		} else {
-			// Flip down — don't lie about being active.
-			_ = r.srv.store.SetProjectStatusOnly(ctx, p.ID, model.ProjectStatus(desired))
+		// Flip up bumps last_active_at (we just confirmed it alive); flip down
+		// doesn't. Either way a project slept since the list was read is left alone.
+		if changed, err := r.srv.store.SetHealthStatus(ctx, p.ID, model.ProjectStatus(desired)); err != nil || !changed {
+			continue
 		}
 		log.Printf("project-health: %s status %s → %s (pod ready=%v)", p.Slug, p.Status, desired, ready)
 	}

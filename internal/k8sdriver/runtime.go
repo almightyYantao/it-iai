@@ -257,7 +257,10 @@ func (d *Deployer) RecentCrashes(ctx context.Context, since time.Time) ([]Crash,
 		if !strings.HasPrefix(p.Namespace, "proj-") {
 			continue
 		}
-		for _, c := range p.Status.ContainerStatuses {
+		// Init containers too: one that keeps failing (litestream-restore after
+		// a node reboot) holds the app down with no app-container crash to see.
+		statuses := append(append([]corev1.ContainerStatus{}, p.Status.InitContainerStatuses...), p.Status.ContainerStatuses...)
+		for _, c := range statuses {
 			t := c.LastTerminationState.Terminated
 			if t == nil {
 				t = c.State.Terminated
