@@ -1,4 +1,5 @@
 import { RuntimePanel } from "../components/RuntimePanel";
+import { ProjectIdlePanel, SleepingBanner } from "../components/IdlePanel";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -104,6 +105,8 @@ export function ProjectDetail() {
         }
       />
 
+      {p.status === "sleeping" && <SleepingBanner slug={slug} />}
+
       {pod && (
         <Card className="mb-6 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3 px-5 py-4">
           <PodStat label={t("project.pod.node")} value={pod.node || "—"} mono />
@@ -184,6 +187,10 @@ export function ProjectDetail() {
 
       <div className="mt-10">
         <RuntimePanel slug={slug} />
+      </div>
+
+      <div className="mt-8">
+        <ProjectIdlePanel slug={slug} status={p.status} />
       </div>
 
       <div className="mt-8">

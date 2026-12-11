@@ -137,6 +137,7 @@ func runServer() {
 		go server.RunEgressLogCollector(ctx, 30*time.Second)
 		go server.RunOpsSampler(ctx, time.Minute)
 		go server.RunAlertNotifier(ctx, time.Minute)
+		go server.RunIdleSweeper(ctx, 5*time.Minute)
 	}
 
 	httpSrv := &http.Server{

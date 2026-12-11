@@ -238,8 +238,11 @@ func (s *Store) IsCollaborator(ctx context.Context, projectID, userID uuid.UUID)
 }
 
 func (s *Store) UpdateProjectStatus(ctx context.Context, id uuid.UUID, status model.ProjectStatus) error {
-	const q = `UPDATE projects SET status = $2, last_active_at = now() WHERE id = $1`
-	_, err := s.Pool.Exec(ctx, q, id, status)
+	// Reaching 'running' (a deploy finished, or a woken pod came up) ends any
+	// idle sleep: a redeploy writes replicas=1, so the sleep is over either way.
+	const q = `UPDATE projects SET status = $2::text, last_active_at = now(),
+	           slept_at = CASE WHEN $2::text = 'running' THEN NULL ELSE slept_at END WHERE id = $1`
+	_, err := s.Pool.Exec(ctx, q, id, string(status))
 	return err
 }
 
@@ -271,7 +274,7 @@ type ProjectHealthRow struct {
 func (s *Store) ListProjectsForIngressSweep(ctx context.Context) ([]*model.Project, error) {
 	q := `SELECT ` + projectCols + `
 	      FROM projects
-	      WHERE deleted_at IS NULL AND status IN ('running','stopped','error')`
+	      WHERE deleted_at IS NULL AND status IN ('running','stopped','error','sleeping')`
 	rows, err := s.Pool.Query(ctx, q)
 	if err != nil {
 		return nil, err

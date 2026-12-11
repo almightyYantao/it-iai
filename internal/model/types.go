@@ -24,10 +24,14 @@ const (
 type ProjectStatus string
 
 const (
-	ProjectCreated  ProjectStatus = "created"
-	ProjectRunning  ProjectStatus = "running"
-	ProjectStopped  ProjectStatus = "stopped"
-	ProjectError    ProjectStatus = "error"
+	ProjectCreated ProjectStatus = "created"
+	ProjectRunning ProjectStatus = "running"
+	ProjectStopped ProjectStatus = "stopped"
+	ProjectError   ProjectStatus = "error"
+	// ProjectSleeping: scaled to zero by the idle sweeper. The health
+	// reconciler skips it (it would otherwise flip it to 'stopped'); a deploy
+	// or a wake brings it back.
+	ProjectSleeping ProjectStatus = "sleeping"
 	ProjectDeleting ProjectStatus = "deleting"
 )
 
