@@ -70,7 +70,7 @@ claude                # 在 Claude Code 里说一句话
 复制下面这条，整行粘到终端：
 
 ```bash
-rm -rf ~/iai-skill && git clone https://github.com/almightyYantao/it-iai-skill.git ~/iai-skill && bash ~/iai-skill/install.sh install
+curl -fsSL https://raw.githubusercontent.com/almightyYantao/it-iai-skill/main/install.sh | bash
 ```
 
 幂等——升级时同一条再粘一次。**只拉 Skill 仓**（~20 KB），不用拉整个平台代码。

@@ -26,6 +26,9 @@ import { Badge, Button, Card, Table, TBody, TD, TH, THead, TR } from "../compone
 const REPO_HTTPS = "https://github.com/almightyYantao/it-iai-skill.git";
 const REPO_SSH = "git@github.com:almightyYantao/it-iai-skill.git";
 const REPO_DIR = "~/iai-skill";
+// Bootstraps itself: clones into ~/iai-skill (or updates it), installs deps, runs install.
+const INSTALL_ONE_LINER =
+  "curl -fsSL https://raw.githubusercontent.com/almightyYantao/it-iai-skill/main/install.sh | bash";
 
 type InstallTab = "symlink" | "copy" | "npx";
 
@@ -105,7 +108,7 @@ cp -r ${REPO_DIR} ~/.claude/skills/iai`,
         <p className="text-[12.5px] text-ink-muted mb-3 leading-relaxed">{t("skill.quickstart.desc")}</p>
         <CodeBlock
           title="bash"
-          code={`rm -rf ${REPO_DIR} && git clone ${REPO_HTTPS} ${REPO_DIR} && bash ${REPO_DIR}/install.sh install`}
+          code={INSTALL_ONE_LINER}
         />
         <p className="text-[11.5px] text-ink-muted mt-3 leading-relaxed">
           {t("skill.quickstart.hint")}
@@ -121,7 +124,6 @@ cp -r ${REPO_DIR} ~/.claude/skills/iai`,
         <ul className="space-y-2 text-[13.5px] text-ink">
           <PrereqItem>{t("skill.prereq.claude")}</PrereqItem>
           <PrereqItem>{t("skill.prereq.deps")}</PrereqItem>
-          <PrereqItem>{t("skill.prereq.repo")}</PrereqItem>
         </ul>
       </Card>
 
