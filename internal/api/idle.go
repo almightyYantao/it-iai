@@ -280,7 +280,9 @@ func (s *Server) sweepIdle(ctx context.Context) error {
 	rows, err := s.store.Pool.Query(ctx, idleProjectSQL+`
 		AND p.status IN ('running','stopped','error') AND NOT p.idle_exempt
 		AND NOT EXISTS (SELECT 1 FROM deployments d WHERE d.project_id = p.id
-		                AND d.status IN ('pending','queued','building','pushing','deploying'))`, trackingFloor(st))
+		                AND d.status IN ('pending','queued','building','pushing','deploying')
+		                -- a 'pending' whose source never arrived sits there forever
+		                AND d.created_at > now() - interval '1 hour')`, trackingFloor(st))
 	if err != nil {
 		return err
 	}

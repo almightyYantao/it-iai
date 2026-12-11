@@ -644,7 +644,7 @@ func (d *Deployer) applyDeployment(ctx context.Context, in ApplyInput) error {
 				{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: "app-env"}}},
 			},
 			Command:      []string{"/bin/sh", "-c"},
-			Args:         []string{litestreamScript("litestream restore -if-replica-exists -config /tmp/lc.yml " + sqliteDefaultDB)},
+			Args:         []string{litestreamScript("litestream restore -if-db-not-exists -if-replica-exists -config /tmp/lc.yml " + sqliteDefaultDB)},
 			VolumeMounts: []corev1.VolumeMount{mount},
 		})
 
@@ -1280,6 +1280,41 @@ type PodPlacement struct {
 	PodIP   string `json:"pod_ip,omitempty"`
 	HostIP  string `json:"host_ip,omitempty"`
 	Started string `json:"started,omitempty"` // RFC3339; empty if pod hasn't started yet
+	// Problem says why a not-ready pod isn't ready ("init container
+	// litestream-restore: CrashLoopBackOff"), so a pod whose phase still reads
+	// Running doesn't look healthy. Empty when ready or nothing is known.
+	Problem string `json:"problem,omitempty"`
+	// Terminating: the pod is being deleted (scale-down, rollout).
+	Terminating bool `json:"terminating,omitempty"`
+}
+
+// podProblem names the first container (init containers first) that is
+// waiting or has exited, with its reason.
+func podProblem(pod *corev1.Pod) string {
+	describe := func(kind string, st corev1.ContainerStatus) string {
+		switch {
+		case st.State.Waiting != nil && st.State.Waiting.Reason != "" && st.State.Waiting.Reason != "PodInitializing":
+			return fmt.Sprintf("%s %s: %s", kind, st.Name, st.State.Waiting.Reason)
+		case st.State.Terminated != nil && !(kind == "init container" && st.State.Terminated.ExitCode == 0):
+			return fmt.Sprintf("%s %s: exited (%s, code %d)", kind, st.Name, st.State.Terminated.Reason, st.State.Terminated.ExitCode)
+		}
+		return ""
+	}
+	for _, st := range pod.Status.InitContainerStatuses {
+		if !st.Ready {
+			if p := describe("init container", st); p != "" {
+				return p
+			}
+		}
+	}
+	for _, st := range pod.Status.ContainerStatuses {
+		if !st.Ready {
+			if p := describe("container", st); p != "" {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 // PodPlacement returns where the (latest) pod for `slug` is currently running.
@@ -1315,6 +1350,10 @@ func (d *Deployer) PodPlacement(ctx context.Context, slug string) (*PodPlacement
 	}
 	if len(pod.Status.ContainerStatuses) > 0 && pod.Status.ContainerStatuses[0].Ready {
 		out.Ready = true
+	}
+	out.Terminating = pod.DeletionTimestamp != nil
+	if !out.Ready {
+		out.Problem = podProblem(&pod)
 	}
 	return out, nil
 }

@@ -84,6 +84,9 @@ export interface PodPlacement {
   pod_ip?: string;
   host_ip?: string;
   started?: string;
+  /** Why a not-ready pod isn't ready, e.g. "init container litestream-restore: CrashLoopBackOff". */
+  problem?: string;
+  terminating?: boolean;
 }
 
 export interface Deployment {

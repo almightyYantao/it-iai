@@ -107,12 +107,23 @@ export function ProjectDetail() {
 
       {p.status === "sleeping" && <SleepingBanner slug={slug} />}
 
-      {pod && (
-        <Card className="mb-6 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3 px-5 py-4">
-          <PodStat label={t("project.pod.node")} value={pod.node || "—"} mono />
-          <PodStat label={t("project.pod.phase")} value={pod.ready ? `${pod.phase} · Ready` : pod.phase || "—"} />
-          <PodStat label={t("project.pod.podip")} value={pod.pod_ip || "—"} mono />
-          <PodStat label={t("project.pod.name")} value={pod.pod || "—"} mono />
+      {pod ? (
+        <Card className="mb-6 px-5 py-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3">
+            <PodStat label={t("project.pod.node")} value={pod.node || "—"} mono />
+            <PodStat label={t("project.pod.phase")} value={podPhaseLabel(pod)} tone={pod.ready && !pod.terminating ? "ok" : "warn"} />
+            <PodStat label={t("project.pod.podip")} value={pod.pod_ip || "—"} mono />
+            <PodStat label={t("project.pod.name")} value={pod.pod || "—"} mono />
+          </div>
+          {!pod.ready && pod.problem && (
+            <p className="mt-3 border-t border-line pt-3 text-[12.5px] text-status-warn-fg">
+              未就绪原因：<span className="font-mono">{pod.problem}</span>
+            </p>
+          )}
+        </Card>
+      ) : p.status !== "created" && (
+        <Card className="mb-6 px-5 py-4 text-[12.5px] text-ink-muted">
+          {p.status === "sleeping" ? "已休眠：当前没有 Pod 在运行，唤醒或重新部署后会重新创建。" : "当前没有 Pod。"}
         </Card>
       )}
 
@@ -323,11 +334,20 @@ function DangerZone({
   );
 }
 
-function PodStat({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+// Phase alone reads "Running" even when every container is dead (a pod whose
+// node rebooted and whose init container keeps failing), so say what matters.
+function podPhaseLabel(pod: { phase: string; ready: boolean; terminating?: boolean }) {
+  if (pod.terminating) return "正在停止";
+  if (pod.ready) return `${pod.phase} · 已就绪`;
+  return `${pod.phase || "—"} · 未就绪`;
+}
+
+function PodStat({ label, value, mono, tone }: { label: string; value: string; mono?: boolean; tone?: "ok" | "warn" }) {
+  const color = tone === "warn" ? "text-status-warn-fg" : tone === "ok" ? "text-status-ok-fg" : "text-ink";
   return (
     <div className="min-w-0">
       <div className="text-[12px] font-medium text-ink-muted mb-1">{label}</div>
-      <div className={`text-[12.5px] text-ink truncate ${mono ? "font-mono" : ""}`} title={value}>
+      <div className={`text-[12.5px] ${color} truncate ${mono ? "font-mono" : ""}`} title={value}>
         {value}
       </div>
     </div>
