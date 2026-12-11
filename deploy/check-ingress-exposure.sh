@@ -34,7 +34,7 @@ done < <("${KUBECTL[@]}" get ingressroute -A -o json | jq -r '.items[] |
   ([.middlewares[]?.name]) as $mws |
   if ($mws | map(startswith("iai-allowlist-")) | any | not) then
     [$m.namespace, $m.name, .match, "no IP allow-list"] | @tsv
-  elif ($mws | map(test("-p[0-9a-f]{8}$")) | any) and ($mws | index("iai-api-token-verify") | not) then
+  elif ($mws | map(test("-p[0-9a-f]{8}$")) | any) and ($mws | map(startswith("iai-api-token-verify")) | any | not) then
     [$m.namespace, $m.name, .match, "external sources without token verify"] | @tsv
   else empty end')
 

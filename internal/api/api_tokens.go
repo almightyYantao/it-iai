@@ -3,7 +3,9 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -114,13 +116,19 @@ func (s *Server) handleInternalVerifyAPIToken(w http.ResponseWriter, r *http.Req
 	}
 
 	// Bearer token from the original request, preserved by traefik.
+	// Or, for token_body rules (Traefik forwardBody), JSON header.token —
+	// Meegle webhooks put their configured token there and can't set headers.
 	authHdr := r.Header.Get("Authorization")
 	const bearer = "Bearer "
-	if !strings.HasPrefix(authHdr, bearer) {
-		writeError(w, http.StatusUnauthorized, "no_bearer", "expected Authorization: Bearer …")
+	var tok string
+	if strings.HasPrefix(authHdr, bearer) {
+		tok = strings.TrimSpace(authHdr[len(bearer):])
+	} else if t := bodyHeaderToken(r); t != "" {
+		tok = t
+	} else {
+		writeError(w, http.StatusUnauthorized, "no_bearer", "expected Authorization: Bearer … (or header.token in a JSON body)")
 		return
 	}
-	tok := strings.TrimSpace(authHdr[len(bearer):])
 	if tok == "" {
 		writeError(w, http.StatusUnauthorized, "empty_token", "empty Bearer value")
 		return
@@ -168,4 +176,20 @@ func (s *Server) lookupProjectByHostname(ctx context.Context, host string) *mode
 		return nil
 	}
 	return p
+}
+
+// bodyHeaderToken reads header.token from a JSON request body (≤1 MiB).
+func bodyHeaderToken(r *http.Request) string {
+	if r.Body == nil {
+		return ""
+	}
+	var v struct {
+		Header struct {
+			Token string `json:"token"`
+		} `json:"header"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&v); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(v.Header.Token)
 }

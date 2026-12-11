@@ -209,8 +209,8 @@ func normalisePathRuleInput(rawPrefix, rawMode string) (prefix, mode, errMsg str
 	}
 
 	mode = strings.TrimSpace(rawMode)
-	if mode != model.PathRuleModeNoAuth && mode != model.PathRuleModeToken {
-		return "", "", "mode must be one of: no_auth, token"
+	if mode != model.PathRuleModeNoAuth && mode != model.PathRuleModeToken && mode != model.PathRuleModeTokenBody {
+		return "", "", "mode must be one of: no_auth, token, token_body"
 	}
 	return prefix, mode, ""
 }
@@ -236,7 +236,7 @@ func (s *Server) checkPathRuleCIDRs(w http.ResponseWriter, actor Actor, mode str
 		writeError(w, http.StatusBadRequest, "bad_cidr", "world-open ranges (/0) are not allowed")
 		return nil, false
 	}
-	if mode != model.PathRuleModeToken {
+	if mode != model.PathRuleModeToken && mode != model.PathRuleModeTokenBody {
 		writeError(w, http.StatusBadRequest, "token_required", "a path with external sources must use token mode")
 		return nil, false
 	}

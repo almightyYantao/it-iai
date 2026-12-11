@@ -1,4 +1,4 @@
-import type { EgressMode, EgressProxyStatus, EgressRule } from "./types";
+import type { EgressMode, EgressProxyStatus, EgressRule, Quota } from "./types";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import type {
   AdminUser,
@@ -76,10 +76,10 @@ export const api = {
   whoami: () => request<Whoami>("GET", "/v1/whoami"),
   metrics: () => request<Metrics>("GET", "/v1/admin/metrics"),
 
-  listMyProjects: (limit = 10, offset = 0) =>
-    request<ListResp<"projects", Project>>("GET", `/v1/projects?${pg(limit, offset)}`),
-  listAllProjects: (limit = 10, offset = 0) =>
-    request<ListResp<"projects", Project>>("GET", `/v1/admin/projects?${pg(limit, offset)}`),
+  listMyProjects: (limit = 10, offset = 0, q = "") =>
+    request<ListResp<"projects", Project>>("GET", `/v1/projects?${pg(limit, offset)}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
+  listAllProjects: (limit = 10, offset = 0, q = "") =>
+    request<ListResp<"projects", Project>>("GET", `/v1/admin/projects?${pg(limit, offset)}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
   getProject: (slug: string) =>
     request<{ project: Project; pod?: PodPlacement }>("GET", `/v1/projects/${encodeURIComponent(slug)}`),
   deleteProject: (slug: string) =>
@@ -145,7 +145,7 @@ export const api = {
       "GET",
       `/v1/projects/${encodeURIComponent(slug)}/path-rules`,
     ),
-  createProjectPathRule: (slug: string, body: { path_prefix: string; mode: "no_auth" | "token"; allow_cidrs?: string[] }) =>
+  createProjectPathRule: (slug: string, body: { path_prefix: string; mode: "no_auth" | "token" | "token_body"; allow_cidrs?: string[] }) =>
     request<{ rule: import("./types").ProjectPathRule }>(
       "POST",
       `/v1/projects/${encodeURIComponent(slug)}/path-rules`,
@@ -154,7 +154,7 @@ export const api = {
   updateProjectPathRule: (
     slug: string,
     id: string,
-    body: { path_prefix: string; mode: "no_auth" | "token"; allow_cidrs?: string[] },
+    body: { path_prefix: string; mode: "no_auth" | "token" | "token_body"; allow_cidrs?: string[] },
   ) =>
     request<{ rule: import("./types").ProjectPathRule }>(
       "PATCH",
@@ -191,6 +191,22 @@ export const api = {
     request<{ mode: EgressMode; port: number; can_edit: boolean }>("GET", `/v1/projects/${encodeURIComponent(slug)}/egress-mode`),
   setEgressMode: (slug: string, mode: EgressMode) =>
     request<{ mode: EgressMode }>("PATCH", `/v1/projects/${encodeURIComponent(slug)}/egress-mode`, { mode }),
+  quotaDefaults: () => request<{ defaults: Quota; builtin: Quota }>("GET", "/v1/admin/quota-defaults"),
+  putQuotaDefaults: (q: Quota) => request<unknown>("PUT", "/v1/admin/quota-defaults", q),
+  projectQuota: (slug: string) => request<{ override: Quota; effective: Quota; can_edit: boolean }>("GET", `/v1/projects/${encodeURIComponent(slug)}/quota`),
+  putProjectQuota: (slug: string, q: Quota) => request<unknown>("PUT", `/v1/projects/${encodeURIComponent(slug)}/quota`, q),
+  projectPods: (slug: string) => request<{ pods: { name: string; node: string; phase: string; started_at?: string; containers: { name: string; ready: boolean; restarts: number; state: string }[] }[]; can_exec: boolean }>("GET", `/v1/projects/${encodeURIComponent(slug)}/pods`),
+  execTicket: (slug: string, pod: string, container: string) => request<{ ticket: string }>("POST", `/v1/projects/${encodeURIComponent(slug)}/exec-ticket`, { pod, container }),
+  listVolumes: (slug: string) => request<{ volumes: { path: string; size_gi: number }[]; can_edit: boolean; storage_ready?: boolean; status?: { path: string; phase: string; capacity: string }[] }>("GET", `/v1/projects/${encodeURIComponent(slug)}/volumes`),
+  putVolumes: (slug: string, volumes: { path: string; size_gi: number }[]) => request<unknown>("PUT", `/v1/projects/${encodeURIComponent(slug)}/volumes`, { volumes }),
+  ops: () => request<any>("GET", "/v1/admin/ops"),
+  opsHistory: (hours = 1) => request<{ series: Record<string, { ts: string; cpu: number; mem: number }[]> }>("GET", `/v1/admin/ops/history?hours=${hours}`),
+  agentJoins: () => request<{ joins: any[]; configured: boolean }>("GET", "/v1/admin/agents/join"),
+  createAgentJoin: (node_name: string) => request<{ command: string; expires_at: string }>("POST", "/v1/admin/agents/join", { node_name }),
+  nodeAction: (name: string, action: string) => request<any>("POST", `/v1/admin/nodes/${encodeURIComponent(name)}/${action}`),
+  alertSettings: () => request<{ configured: boolean; bot_configured: boolean; enabled: boolean; dashboard_url: string }>("GET", "/v1/admin/alerts/settings"),
+  putAlertSettings: (b: { webhook_url?: string; bot_token?: string; enabled: boolean; dashboard_url: string }) => request<any>("PUT", "/v1/admin/alerts/settings", b),
+  testAlert: () => request<any>("POST", "/v1/admin/alerts/test"),
   egressLogs: (f: { project?: string; q?: string; status?: string; limit: number; offset: number }) => {
     const p = new URLSearchParams({ limit: String(f.limit), offset: String(f.offset) });
     if (f.project) p.set("project", f.project);

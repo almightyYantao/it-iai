@@ -1,0 +1,42 @@
+# Longhorn for iai persistent paths. Applied with:
+#   k3s kubectl label node <agent> iai.io/storage=true node.longhorn.io/create-default-disk=true
+#   k3s kubectl apply -f deploy/longhorn-helmchart.yaml
+# Runs on labelled agents only (never the platform node), 2 replicas so each
+# volume survives one agent, not the default StorageClass (local-path stays).
+# Prereqs on every storage node: iscsid running, iscsi_tcp loaded, nfs-utils.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: longhorn
+  namespace: kube-system
+spec:
+  repo: https://charts.longhorn.io
+  chart: longhorn
+  version: 1.12.1
+  targetNamespace: longhorn-system
+  createNamespace: true
+  valuesContent: |-
+    persistence:
+      defaultClass: false
+      defaultClassReplicaCount: 2
+      reclaimPolicy: Retain
+    defaultSettings:
+      createDefaultDiskLabeledNodes: true
+      defaultReplicaCount: 2
+      # 12% (480m on a 4-core agent) did not fit next to ~36 project pods.
+      guaranteedInstanceManagerCPU: '{"v1":"6","v2":"6"}'
+      replicaSoftAntiAffinity: false
+      storageOverProvisioningPercentage: 100
+      storageMinimalAvailablePercentage: 20
+      systemManagedComponentsNodeSelector: "iai.io/storage:true"
+    longhornManager:
+      nodeSelector: { iai.io/storage: "true" }
+    longhornDriver:
+      nodeSelector: { iai.io/storage: "true" }
+    longhornUI:
+      replicas: 1
+      nodeSelector: { iai.io/storage: "true" }
+    ingress:
+      enabled: false
+    preUpgradeChecker:
+      jobEnabled: false

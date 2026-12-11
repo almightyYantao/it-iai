@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 )
 
@@ -53,6 +54,7 @@ const apiTokenVerifyMiddlewareRef = "oauth2-proxy-iai-api-token-verify@kubernete
 type Deployer struct {
 	// Interface rather than *Clientset so tests can inject a fake.
 	cs           kubernetes.Interface
+	restCfg      *rest.Config      // for exec (SPDY)
 	dyn          dynamic.Interface // for Traefik Middleware CRs we don't import directly
 	baseDomain   string
 	ingressClass string
@@ -106,6 +108,7 @@ func New(opts DeployerOpts) (*Deployer, error) {
 	}
 	return &Deployer{
 		cs:                       cs,
+		restCfg:                  cfg,
 		dyn:                      dyn,
 		baseDomain:               opts.BaseDomain,
 		ingressClass:             opts.IngressClass,
@@ -146,6 +149,10 @@ type ApplyInput struct {
 	// ProxyURL, when set, is injected as HTTP(S)_PROXY with a NO_PROXY for
 	// cluster and platform addresses.
 	ProxyURL string
+	// Quota: requests/limits after per-project and platform defaults.
+	Quota Quota
+	// Volumes are persistent paths (PVCs) mounted into the app container.
+	Volumes []Volume
 }
 
 // Litestream defaults — kept as package-level constants so the init / sidecar
@@ -572,15 +579,6 @@ func (d *Deployer) applyDeployment(ctx context.Context, in ApplyInput) error {
 		image = rewriteImageHost(image, d.registryHostFromCluster)
 	}
 
-	cpu := in.CPU
-	if cpu == "" {
-		cpu = "1"
-	}
-	mem := in.Memory
-	if mem == "" {
-		mem = "2Gi"
-	}
-
 	appContainer := corev1.Container{
 		Name:  "app",
 		Image: image,
@@ -593,16 +591,7 @@ func (d *Deployer) applyDeployment(ctx context.Context, in ApplyInput) error {
 			{Name: "VIBEDEPLOY_PROJECT", Value: in.Slug},
 			{Name: "VIBEDEPLOY_URL", Value: fmt.Sprintf("https://%s.%s", in.Slug, d.baseDomain)},
 		},
-		Resources: corev1.ResourceRequirements{
-			Requests: corev1.ResourceList{
-				corev1.ResourceCPU:    resource.MustParse("100m"),
-				corev1.ResourceMemory: resource.MustParse("200Mi"),
-			},
-			Limits: corev1.ResourceList{
-				corev1.ResourceCPU:    resource.MustParse(cpu),
-				corev1.ResourceMemory: resource.MustParse(mem),
-			},
-		},
+		Resources: in.Quota.withManifest(in.CPU, in.Memory).requirements(),
 		ReadinessProbe: &corev1.Probe{
 			ProbeHandler: corev1.ProbeHandler{
 				TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt(in.Port)},
@@ -695,6 +684,12 @@ func (d *Deployer) applyDeployment(ctx context.Context, in ApplyInput) error {
 			},
 		},
 	}
+	if len(in.Volumes) > 0 {
+		if err := d.EnsureVolumes(ctx, in.Slug, in.Volumes); err != nil {
+			return err
+		}
+	}
+	applyVolumes(&dep.Spec, in.Volumes)
 
 	cur, err := d.cs.AppsV1().Deployments(ns).Get(ctx, name, metav1.GetOptions{})
 	if apierr.IsNotFound(err) {
@@ -902,6 +897,13 @@ func (d *Deployer) syncPathRuleIngressRoute(ctx context.Context, slug string, ho
 			// need its namespace explicit in the middlewareRef.
 			mws = append(mws, map[string]any{
 				"name":      "iai-api-token-verify",
+				"namespace": "oauth2-proxy",
+			})
+		case "token_body":
+			// Same verifier, but Traefik forwards the request body so the
+			// token can be read from JSON header.token.
+			mws = append(mws, map[string]any{
+				"name":      BodyTokenMiddlewareName,
 				"namespace": "oauth2-proxy",
 			})
 		case "no_auth":
@@ -1565,7 +1567,12 @@ func withProxyEnv(env []corev1.EnvVar, proxyURL, noProxy string) []corev1.EnvVar
 
 // SetProxyEnv rewrites the proxy env on the project's running Deployment
 // (a rollout). No Deployment yet is fine: the next Apply injects it.
-func (d *Deployer) SetProxyEnv(ctx context.Context, slug, proxyURL string) error {
+func (d *Deployer) SetProxyEnv(ctx context.Context, slug, proxyURL string, q Quota, vols []Volume) error {
+	if len(vols) > 0 {
+		if err := d.EnsureVolumes(ctx, slug, vols); err != nil {
+			return err
+		}
+	}
 	api := d.cs.AppsV1().Deployments(d.namespaceFor(slug))
 	dep, err := api.Get(ctx, "app", metav1.GetOptions{})
 	if apierr.IsNotFound(err) {
@@ -1574,12 +1581,117 @@ func (d *Deployer) SetProxyEnv(ctx context.Context, slug, proxyURL string) error
 	if err != nil {
 		return err
 	}
+	// Template edits roll the pod; carry the platform's scheduling rules with
+	// them, or a Deployment created before those rules existed reschedules
+	// onto the control-plane node.
+	if aff, err := d.schedulingConstraints(ctx); err == nil {
+		dep.Spec.Template.Spec.Affinity = aff
+	}
 	for i := range dep.Spec.Template.Spec.Containers {
 		if dep.Spec.Template.Spec.Containers[i].Name == "app" {
 			c := &dep.Spec.Template.Spec.Containers[i]
+			c.Resources = q.requirements()
 			c.Env = withProxyEnv(c.Env, proxyURL, d.noProxy())
 		}
 	}
+	applyVolumes(&dep.Spec, vols)
 	_, err = api.Update(ctx, dep, metav1.UpdateOptions{})
+	return err
+}
+
+// Quota is a pod's requests (what the scheduler reserves) and limits (the
+// ceiling). Empty fields fall back to the built-in defaults.
+type Quota struct {
+	CPURequest string `json:"cpu_request"`
+	MemRequest string `json:"mem_request"`
+	CPULimit   string `json:"cpu_limit"`
+	MemLimit   string `json:"mem_limit"`
+}
+
+// Built-in defaults. 100Mi request: most pods use a few dozen MiB, and 200Mi
+// filled both 7.4G agents at ~35 pods each.
+var DefaultQuota = Quota{CPURequest: "100m", MemRequest: "100Mi", CPULimit: "1", MemLimit: "2Gi"}
+
+// Merge fills empty fields of q from fallback.
+func (q Quota) Merge(fallback Quota) Quota {
+	if q.CPURequest == "" {
+		q.CPURequest = fallback.CPURequest
+	}
+	if q.MemRequest == "" {
+		q.MemRequest = fallback.MemRequest
+	}
+	if q.CPULimit == "" {
+		q.CPULimit = fallback.CPULimit
+	}
+	if q.MemLimit == "" {
+		q.MemLimit = fallback.MemLimit
+	}
+	return q
+}
+
+// withManifest lets the project's manifest limits fill in when no quota set them.
+func (q Quota) withManifest(cpu, mem string) Quota {
+	return q.Merge(Quota{CPULimit: cpu, MemLimit: mem})
+}
+
+func parseOr(v, def string) resource.Quantity {
+	if q, err := resource.ParseQuantity(v); err == nil {
+		return q
+	}
+	return resource.MustParse(def)
+}
+
+func (q Quota) requirements() corev1.ResourceRequirements {
+	q = q.Merge(DefaultQuota)
+	return corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{
+			corev1.ResourceCPU:    parseOr(q.CPURequest, DefaultQuota.CPURequest),
+			corev1.ResourceMemory: parseOr(q.MemRequest, DefaultQuota.MemRequest),
+		},
+		Limits: corev1.ResourceList{
+			corev1.ResourceCPU:    parseOr(q.CPULimit, DefaultQuota.CPULimit),
+			corev1.ResourceMemory: parseOr(q.MemLimit, DefaultQuota.MemLimit),
+		},
+	}
+}
+
+// BodyTokenMiddlewareName is the cluster-wide ForwardAuth used by token_body
+// path rules. Like iai-api-token-verify, plus the request body (1 MiB cap).
+const BodyTokenMiddlewareName = "iai-api-token-verify-body"
+
+// EnsureBodyTokenMiddleware creates/updates that middleware next to the
+// existing iai-api-token-verify, reusing its verifier address.
+func (d *Deployer) EnsureBodyTokenMiddleware(ctx context.Context) error {
+	res := d.dyn.Resource(middlewareGVR).Namespace("oauth2-proxy")
+	base, err := res.Get(ctx, "iai-api-token-verify", metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("read iai-api-token-verify: %w", err)
+	}
+	addr, _, _ := unstructured.NestedString(base.Object, "spec", "forwardAuth", "address")
+	if addr == "" {
+		return fmt.Errorf("iai-api-token-verify has no forwardAuth address")
+	}
+	body := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "traefik.io/v1alpha1",
+		"kind":       "Middleware",
+		"metadata": map[string]any{"name": BodyTokenMiddlewareName, "namespace": "oauth2-proxy",
+			"labels": map[string]any{"vibedeploy.io/managed": "true"}},
+		"spec": map[string]any{"forwardAuth": map[string]any{
+			"address":            addr,
+			"trustForwardHeader": true,
+			"forwardBody":        true,
+			"maxBodySize":        int64(1 << 20),
+		}},
+	}}
+	cur, err := res.Get(ctx, BodyTokenMiddlewareName, metav1.GetOptions{})
+	if apierr.IsNotFound(err) {
+		_, err = res.Create(ctx, body, metav1.CreateOptions{})
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	body.SetResourceVersion(cur.GetResourceVersion())
+	_, err = res.Update(ctx, body, metav1.UpdateOptions{})
 	return err
 }

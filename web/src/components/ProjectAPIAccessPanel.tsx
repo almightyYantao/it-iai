@@ -66,7 +66,7 @@ export function ProjectAPIAccessPanel({
 
   // Add-rule form state
   const [newPrefix, setNewPrefix] = useState("");
-  const [newMode, setNewMode] = useState<"no_auth" | "token">("no_auth");
+  const [newMode, setNewMode] = useState<"no_auth" | "token" | "token_body">("no_auth");
 
   const createRule = useMutation({
     mutationFn: () => api.createProjectPathRule(slug, { path_prefix: newPrefix.trim(), mode: newMode }),
@@ -90,7 +90,7 @@ export function ProjectAPIAccessPanel({
   // Detect token-mode rules created when no project token exists — the rule
   // does nothing useful in that state, so we flag it inline.
   const hasToken = Boolean(initialTokenPrefix);
-  const tokenModeWithoutToken = rules.some((r) => r.mode === "token") && !hasToken;
+  const tokenModeWithoutToken = rules.some((r) => r.mode !== "no_auth") && !hasToken;
 
   function copyToClipboard(text: string) {
     void navigator.clipboard?.writeText(text);
@@ -176,7 +176,7 @@ export function ProjectAPIAccessPanel({
                 <li key={r.id} className="flex items-center gap-3 px-3 py-2 text-[12.5px]">
                   <code className="font-mono text-ink-strong">{r.path_prefix}</code>
                   <Badge variant={r.mode === "no_auth" ? "default" : "info"}>
-                    {r.mode === "no_auth" ? t("apiAccess.rules.mode.no_auth") : t("apiAccess.rules.mode.token")}
+                    {t(`apiAccess.rules.mode.${r.mode}`)}
                   </Badge>
                   {canEdit && (
                     <Button
@@ -204,7 +204,7 @@ export function ProjectAPIAccessPanel({
                 className="flex-1 min-w-0 font-mono"
               />
               <Select className="w-40" value={newMode} onChange={setNewMode}
-                options={[{ value: "no_auth", label: t("apiAccess.rules.mode.no_auth") }, { value: "token", label: t("apiAccess.rules.mode.token") }]} />
+                options={[{ value: "no_auth", label: t("apiAccess.rules.mode.no_auth") }, { value: "token", label: t("apiAccess.rules.mode.token") }, { value: "token_body", label: t("apiAccess.rules.mode.token_body") }]} />
               <Button className="h-9" onClick={() => createRule.mutate()} disabled={createRule.isPending || !newPrefix.trim()}>
                 {createRule.isPending ? t("apiAccess.rules.btn.add.busy") : t("apiAccess.rules.btn.add")}
               </Button>

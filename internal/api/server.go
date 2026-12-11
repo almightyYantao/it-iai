@@ -82,7 +82,12 @@ func (s *Server) Routes() http.Handler {
 	// Internal endpoints for Traefik ForwardAuth (called only from cluster network).
 	r.Get("/internal/auth/check", s.handleAuthCheck)
 	// Token-mode path rule verification — see handleInternalVerifyAPIToken.
-	r.Get("/v1/_internal/verify-api-token", s.handleInternalVerifyAPIToken)
+	// Any method: with forwardBody Traefik forwards the original method (POST).
+	r.HandleFunc("/v1/_internal/verify-api-token", s.handleInternalVerifyAPIToken)
+	// Public: the one-time token in the path is the credential.
+	r.Get("/v1/agent-join/{token}/install.sh", s.handleAgentInstallScript)
+	// Public: the single-use ticket is the credential (WebSocket can't send headers).
+	r.Get("/v1/exec", s.handleExecWS)
 
 	// OIDC code-flow endpoints — unauthenticated by design.
 	r.Get("/v1/auth/oidc-status", s.handleOIDCStatus)
@@ -105,6 +110,16 @@ func (s *Server) Routes() http.Handler {
 			r.Get("/egress", s.handleAdminEgressOverview)
 			r.Get("/egress-proxy/status", s.handleEgressProxyStatus)
 			r.Get("/egress-logs", s.handleEgressLogs)
+			r.Get("/ops", s.handleOps)
+			r.Get("/ops/history", s.handleOpsHistory)
+			r.Get("/agents/join", s.handleListAgentJoins)
+			r.Post("/agents/join", s.handleCreateAgentJoin)
+			r.Post("/nodes/{name}/{action}", s.handleNodeAction)
+			r.Get("/alerts/settings", s.handleGetAlertSettings)
+			r.Put("/alerts/settings", s.handlePutAlertSettings)
+			r.Post("/alerts/test", s.handleTestAlert)
+			r.Get("/quota-defaults", s.handleGetQuotaDefaults)
+			r.Put("/quota-defaults", s.handlePutQuotaDefaults)
 			r.Get("/cidr-presets", s.handleListCIDRPresets)
 			r.Put("/cidr-presets/{name}", s.handlePutCIDRPreset)
 			r.Delete("/cidr-presets/{name}", s.handleDeleteCIDRPreset)
@@ -130,6 +145,13 @@ func (s *Server) Routes() http.Handler {
 				r.Get("/egress-mode", s.handleGetEgressMode)
 				r.Patch("/egress-mode", s.handlePatchEgressMode)
 				r.Get("/egress-report", s.handleEgressReport)
+				r.Get("/quota", s.handleGetProjectQuota)
+				r.Put("/quota", s.handlePutProjectQuota)
+				r.Get("/volumes", s.handleListVolumes)
+				r.Put("/volumes", s.handlePutVolumes)
+				r.Get("/pods", s.handleProjectPods)
+				r.Get("/logs", s.handleProjectLogs)
+				r.Post("/exec-ticket", s.handleExecTicket)
 				r.Route("/path-rules", func(r chi.Router) {
 					r.Get("/", s.handleListPathRules)
 					r.Post("/", s.handleCreatePathRule)

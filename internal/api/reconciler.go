@@ -38,6 +38,9 @@ func (r *Reconciler) Run(ctx context.Context) {
 	//   - healthTick (30s) re-checks live projects against the cluster so the
 	//     DB status doesn't drift (e.g. pod evicted, node drained, manual
 	//     kubectl scale --replicas=0)
+	if err := r.srv.deployer.EnsureBodyTokenMiddleware(ctx); err != nil {
+		log.Printf("body-token middleware: %v", err)
+	}
 	if err := r.srv.syncPlatformAllowList(ctx); err != nil {
 		log.Printf("platform allow-list sync: %v", err)
 	}
@@ -303,6 +306,8 @@ func (r *Reconciler) handle(ctx context.Context, p pendingDeploy) {
 			EgressAllows:  egressAllows,
 			EgressEnforce: egressEnforce,
 			ProxyURL:      proxyURL,
+			Quota:         r.srv.quotaFor(ctx, p.ProjectID),
+			Volumes:       r.srv.projectVolumes(ctx, p.ProjectID),
 		}); err != nil {
 			r.fail(ctx, p.ID, "k8s_apply", err.Error())
 			return

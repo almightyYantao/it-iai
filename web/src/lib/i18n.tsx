@@ -11,6 +11,12 @@ type Dict = Record<string, string>;
 const STORAGE_KEY = "iai.locale";
 
 const zh: Dict = {
+  "pa.mode.token_body": "Token（请求体）",
+  "pa.mode.token_body.hint": "请求头 Bearer，或 JSON 体 header.token（Meegle）",
+  "apiAccess.rules.mode.token_body": "Token（请求体）",
+  "projects.search": "搜索项目名、slug 或负责人",
+  "projects.search.empty": "没有匹配「{{q}}」的项目",
+  "nav.ops": "运维监控",
   "ew.anyport": "任意端口",
   "ew.title": "出站白名单",
   "ew.hint": "强制模式下只放行这些目标。域名前加点（.example.com）表示包含所有子域；数据库、SMTP 这类非 HTTP 流量用「IP / 网段」。观察模式下经代理访问过的域名会自动加入。",
@@ -680,6 +686,12 @@ const zh: Dict = {
 };
 
 const en: Dict = {
+  "pa.mode.token_body": "Token (body)",
+  "pa.mode.token_body.hint": "Bearer header, or JSON body header.token (Meegle)",
+  "apiAccess.rules.mode.token_body": "Token (body)",
+  "projects.search": "Search name, slug or owner",
+  "projects.search.empty": "No projects match \u201c{{q}}\u201d",
+  "nav.ops": "Ops",
   "ew.anyport": "any",
   "ew.title": "Egress allow-list",
   "ew.hint": "In enforce mode only these targets are reachable. A leading dot (.example.com) includes subdomains; use IP / CIDR for non-HTTP traffic such as databases or SMTP.",

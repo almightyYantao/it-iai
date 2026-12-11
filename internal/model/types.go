@@ -137,6 +137,9 @@ type ProjectPathRule struct {
 const (
 	PathRuleModeNoAuth = "no_auth"
 	PathRuleModeToken  = "token"
+	// PathRuleModeTokenBody also accepts the token at header.token in a JSON
+	// body, for callers (Meegle) that cannot set request headers.
+	PathRuleModeTokenBody = "token_body"
 )
 
 // ProjectEgressRule is one destination a project's pods are allowed to reach.
