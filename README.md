@@ -382,6 +382,12 @@ bash skill/scripts/push.sh   # works if you cloned with --recursive (submodule);
 
 代码改动 → 先 `go build ./...` + `cd web && npx tsc --noEmit` 都过再 push。
 
+这个仓库是公开的，部署相关的私有信息不进仓库：
+
+- 服务器的密码、域名、IP 写在部署机的 `.env`（参考 `.env.example`）或 `docker-compose.override.yml` 里，这两个都不提交。
+- 文档、测试和注释里用占位符：`iai.example.com`、`k3s-server`、`<PLATFORM_IP>`。
+- clone 后跑一次 `make hooks`。推到 GitHub 前，pre-push 会检查新提交里有没有密钥，以及 `.git/info/public-denylist` 里列出的内部域名和 IP（一行一个正则，只存在本地）。确认是误报时用 `IAI_ALLOW_PUBLIC=1 git push` 跳过。
+
 ---
 
 ## ⭐ Star History

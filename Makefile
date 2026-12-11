@@ -1,4 +1,4 @@
-.PHONY: help dev up down destroy logs ps migrate seed k3d-up k3d-down build test fmt vet token
+.PHONY: help dev up down destroy logs ps migrate seed k3d-up k3d-down build test fmt vet token hooks
 
 CLUSTER ?= vibedeploy
 REGISTRY_HOST_PORT ?= 5001
@@ -90,3 +90,7 @@ fmt: ## go fmt
 
 vet: ## go vet
 	go vet ./...
+
+hooks: ## Enable repo git hooks (pre-push check that keeps internal details off public remotes)
+	git config core.hooksPath scripts/githooks
+	@echo "Put internal domains/IPs to block (one regex per line) in .git/info/public-denylist"

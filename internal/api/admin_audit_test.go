@@ -16,9 +16,9 @@ func TestResolveActorIdentity(t *testing.T) {
 	}{
 		{
 			name:      "user row shows its own email and no via",
-			email:     s("bob@example.com"),
+			email:     s("alice@example.com"),
 			actorID:   "b0e7aebd-1304-40a4-ad90-682c506e89a4",
-			wantLabel: "bob@example.com",
+			wantLabel: "alice@example.com",
 			wantVia:   "",
 		},
 		{
@@ -27,9 +27,9 @@ func TestResolveActorIdentity(t *testing.T) {
 			// in that day, so the action looked attributable but wasn't.
 			name:       "token with a known issuer attributes to the person",
 			tokenName:  s("oidc-session-2026-08-11"),
-			tokenOwner: s("alice@example.com"),
+			tokenOwner: s("bob@example.com"),
 			actorID:    "f7e11c69-0000-0000-0000-000000000000",
-			wantLabel:  "alice@example.com",
+			wantLabel:  "bob@example.com",
 			wantVia:    "oidc-session-2026-08-11",
 		},
 		{
@@ -72,9 +72,9 @@ func TestResolveActorIdentity(t *testing.T) {
 			// created_by is set but the token row itself is gone — keep the
 			// person rather than dropping to the UUID.
 			name:       "issuer without a token name still attributes",
-			tokenOwner: s("alice@example.com"),
+			tokenOwner: s("bob@example.com"),
 			actorID:    "bbbbbbbb-0000-0000-0000-000000000000",
-			wantLabel:  "alice@example.com",
+			wantLabel:  "bob@example.com",
 			wantVia:    "",
 		},
 	}

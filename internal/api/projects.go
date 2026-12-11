@@ -237,7 +237,7 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{"project": p}
 
 	// Best-effort: surface the node + pod the current Deployment is running on
-	// so the admin UI can show "running on k3s-worker-1" instead of
+	// so the admin UI can show "running on k3s-agent-1" instead of
 	// leaving the user to ssh in and run kubectl. Cluster-read errors are
 	// silent — the project endpoint must keep working even when the K8s API
 	// is briefly unreachable.

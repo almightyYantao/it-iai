@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# pre-push: keep internal details out of public remotes.
+#
+# Runs only when pushing to a URL matching iai.publicRemotePattern (git
+# config; default "github\.com"), so pushes to the internal GitLab are never
+# slowed down. Scans what the remote doesn't have yet: added lines and
+# commit messages of the new commits.
+#
+# Built in: common credential formats. Site-specific words (internal domains,
+# public IPs, the office/cluster subnet, hostnames) go one regex per line in
+# .git/info/public-denylist, which is never committed (listing them here would
+# publish them).
+#
+# Enable once per clone:  make hooks   (= git config core.hooksPath scripts/githooks)
+# Override a false positive:  IAI_ALLOW_PUBLIC=1 git push ...
+set -uo pipefail
+
+remote_name="${1:-}"
+remote_url="${2:-}"
+pattern=$(git config --get iai.publicRemotePattern || echo 'github\.com')
+if ! grep -qE "$pattern" <<<"$remote_url"; then
+  exit 0
+fi
+if [[ "${IAI_ALLOW_PUBLIC:-}" == 1 ]]; then
+  echo "pre-push: IAI_ALLOW_PUBLIC=1 — skipping the public-push check for $remote_url" >&2
+  exit 0
+fi
+
+builtin_patterns=(
+  'xox[abposr]-[0-9A-Za-z-]{10,}'
+  'AKIA[0-9A-Z]{16}'
+  'gh[pousr]_[A-Za-z0-9]{36}'
+  'glpat-[A-Za-z0-9_-]{20}'
+  '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+)
+patterns=("${builtin_patterns[@]}")
+denylist="$(git rev-parse --git-common-dir)/info/public-denylist"
+if [[ -f "$denylist" ]]; then
+  while IFS= read -r line; do
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    patterns+=("$line")
+  done <"$denylist"
+fi
+
+# Commits the remote already has (and we have locally) are not re-scanned.
+known=()
+while read -r sha _; do
+  git cat-file -e "$sha^{commit}" 2>/dev/null && known+=("^$sha")
+done < <(git ls-remote "$remote_url" 2>/dev/null)
+
+zero=0000000000000000000000000000000000000000
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+printf '%s\n' "${patterns[@]}" >"$tmp/patterns"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [[ "$local_sha" == "$zero" ]] && continue # branch deletion
+  # Added lines and commit messages, each prefixed with the commit it came from.
+  git log --no-color --format='@@commit %h%n%B%n@@diff' -p "$local_sha" "${known[@]}" 2>/dev/null |
+    awk '/^@@commit /{c=$2; d=0; next} /^@@diff$/{d=1; next}
+         !d || (/^\+/ && !/^\+\+\+ /) {print c "\t" $0}' >>"$tmp/added"
+done
+
+report="$tmp/report"
+if [[ -s "$tmp/added" ]]; then
+  # Match against the text only, not the commit prefix.
+  cut -f2- "$tmp/added" | grep -nE -f "$tmp/patterns" | cut -d: -f1 |
+    while read -r n; do sed -n "${n}p" "$tmp/added"; done |
+    awk -F'\t' '{printf "  %s: %s\n", $1, substr($2, 1, 160)}' | sort -u >"$report"
+fi
+
+if [[ -s "$report" ]]; then
+  {
+    echo "pre-push: refusing to push internal details to $remote_url"
+    head -40 "$report"
+    echo
+    echo "Replace them with placeholders (<PLATFORM_IP>, example.com) and amend,"
+    echo "or, if it's a false positive: IAI_ALLOW_PUBLIC=1 git push ..."
+  } >&2
+  exit 1
+fi
+exit 0

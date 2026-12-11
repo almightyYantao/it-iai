@@ -10,3 +10,7 @@ vendor/
 tmp/
 build-cache/
 kube/config
+
+# Site-specific config stays on the machine it belongs to
+docker-compose.override.yml
+.secrets-rotated-*
