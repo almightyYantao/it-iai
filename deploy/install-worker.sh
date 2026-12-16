@@ -23,6 +23,8 @@
 #                       Override when workers are on a different network than
 #                       PLATFORM_IP, e.g. when using a public IP:
 #                         REGISTRY_PULL_HOST=<public-ip>:5001
+#   SWAP_SIZE_MB        swap file to create at /swapfile if the node has no swap
+#                       (default 4096; 0 to skip). Existing swap is left alone.
 
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -56,6 +58,11 @@ case "$VD_OS_FAMILY" in
   debian) vd_pkg_install curl ca-certificates iproute2 ;;
   rhel)   vd_pkg_install curl ca-certificates iproute  ;;
 esac
+
+# 1b. Swap -------------------------------------------------------------------
+# User apps often run without memory limits; on a swapless worker one runaway
+# pod can hang the whole node instead of just getting OOM-killed.
+vd_ensure_swap "${SWAP_SIZE_MB:-4096}"
 
 # 2. Pre-stage registries.yaml so the agent picks it up on first start ------
 #
