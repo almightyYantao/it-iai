@@ -22,6 +22,8 @@
 #                      when workers are on a different network from PLATFORM_IP,
 #                      e.g. REGISTRY_PULL_HOST=<public-ip>:5001
 #   S3_PUBLIC_HOST     Host:port clients use to reach MinIO (default: ${PLATFORM_IP}:9000)
+#   SWAP_SIZE_MB       Swap file to create at /swapfile if the node has no swap
+#                      (default: 4096; 0 to skip). Existing swap is left alone.
 
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -75,6 +77,11 @@ case "$VD_OS_FAMILY" in
   rhel)   vd_pkg_install curl ca-certificates jq tar zstd iproute  ;;
 esac
 vd_ok "base packages ready"
+
+# 1b. Swap -------------------------------------------------------------------
+# The platform node runs K3s server + MinIO + builds; on a swapless box a
+# memory spike hangs it outright instead of slowing it down.
+vd_ensure_swap "${SWAP_SIZE_MB:-4096}"
 
 # 2. Docker ------------------------------------------------------------------
 vd_install_docker

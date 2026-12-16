@@ -81,11 +81,18 @@ services:
   minio:
     image: minio/minio:RELEASE.2024-04-18T19-09-19Z
     restart: unless-stopped
+    # Cap MinIO so a runaway client can't starve the platform node (2026-12-15:
+    # a project re-uploading its assets every few seconds pushed MinIO past 4 GiB
+    # and hung the swapless k3s server). Keep GOMEMLIMIT well below mem_limit —
+    # at 2GiB the Go GC spun at ~330% CPU once the heap sat just above it.
+    mem_limit: 3g
+    memswap_limit: 3g
     command: server /data --console-address ":9001"
     environment:
       # Real credentials go in .env (never committed); the defaults are for local dev only.
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-vibedeploy}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-vibedeploypw}
+      GOMEMLIMIT: 2560MiB
     ports:
       - "9000:9000"
       - "9001:9001"

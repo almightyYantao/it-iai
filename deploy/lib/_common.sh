@@ -67,6 +67,42 @@ vd_install_docker() {
   vd_ok "docker installed"
 }
 
+# vd_ensure_swap SIZE_MB [PATH]
+# Make sure the node has some swap. Without it, memory pressure doesn't end in
+# an OOM kill — the kernel thrashes page cache until sshd, kubelet and the API
+# server all stop answering and the node needs a hard reboot (2026-12-15).
+# Swap turns that into "slow" instead of "dead". K3s runs kubelet with
+# failSwapOn=false, so enabling it is safe.
+# Skips when any swap is already active, or SIZE_MB is 0. Idempotent.
+vd_ensure_swap() {
+  local size_mb="${1:-4096}" path="${2:-/swapfile}"
+  if [[ "$size_mb" == "0" ]]; then
+    vd_info "swap: skipped (SWAP_SIZE_MB=0)"
+    return
+  fi
+  if [[ -n "$(swapon --noheadings --show 2>/dev/null)" ]]; then
+    vd_ok "swap already active: $(swapon --noheadings --show=NAME,SIZE | tr '\n' ' ')"
+    return
+  fi
+  if [[ ! -f "$path" ]]; then
+    local free_mb
+    free_mb=$(df -Pm "$(dirname "$path")" | awk 'NR==2 {print $4}')
+    if (( free_mb < size_mb + 2048 )); then
+      vd_warn "swap: only ${free_mb} MB free on $(dirname "$path"), not creating ${size_mb} MB swap"
+      return
+    fi
+    vd_info "creating ${size_mb} MB swap at $path"
+    # dd rather than fallocate: fallocate'd files are rejected by swapon on some
+    # filesystems (older XFS, btrfs).
+    dd if=/dev/zero of="$path" bs=1M count="$size_mb" status=none
+    chmod 600 "$path"
+    mkswap "$path" >/dev/null
+  fi
+  swapon "$path"
+  grep -qE "^${path}[[:space:]]" /etc/fstab || echo "$path none swap defaults 0 0" >> /etc/fstab
+  vd_ok "swap active: $path (${size_mb} MB)"
+}
+
 # vd_wait_url URL TIMEOUT_SECS
 vd_wait_url() {
   local url="$1" timeout="${2:-120}"
