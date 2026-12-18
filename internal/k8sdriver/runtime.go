@@ -164,7 +164,7 @@ func (d *Deployer) ProjectPods(ctx context.Context, slug string) ([]PodInfo, err
 	})
 	out := []PodInfo{}
 	for _, p := range pods.Items {
-		pi := PodInfo{Name: p.Name, Node: p.Spec.NodeName, Phase: string(p.Status.Phase)}
+		pi := PodInfo{Name: p.Name, Node: p.Spec.NodeName, Phase: string(p.Status.Phase), Containers: []ContainerInfo{}}
 		if p.Status.StartTime != nil {
 			t := p.Status.StartTime.Time
 			pi.StartedAt = &t
@@ -177,6 +177,12 @@ func (d *Deployer) ProjectPods(ctx context.Context, slug string) ([]PodInfo, err
 				st = c.State.Terminated.Reason
 			}
 			pi.Containers = append(pi.Containers, ContainerInfo{Name: c.Name, Ready: c.Ready, Restarts: c.RestartCount, State: st})
+		}
+		// Not scheduled yet: no statuses, so list the spec's containers as pending.
+		if len(p.Status.ContainerStatuses) == 0 {
+			for _, c := range p.Spec.Containers {
+				pi.Containers = append(pi.Containers, ContainerInfo{Name: c.Name, State: "pending"})
+			}
 		}
 		out = append(out, pi)
 	}

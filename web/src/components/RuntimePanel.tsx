@@ -23,7 +23,9 @@ export function RuntimePanel({ slug }: { slug: string }) {
   useEffect(() => {
     if (!pod && list[0]) setPod(list[0].name);
   }, [list, pod]);
-  const containers = cur?.containers.map((c) => c.name) ?? ["app"];
+  // containers can be null/empty for a pod that isn't scheduled yet (#2).
+  const curContainers = cur?.containers ?? [];
+  const containers = curContainers.length ? curContainers.map((c) => c.name) : ["app"];
 
   return (
     <Card>
@@ -41,8 +43,8 @@ export function RuntimePanel({ slug }: { slug: string }) {
               options={list.map((p) => ({ value: p.name, label: p.name, hint: `${p.phase} · ${p.node || "—"}` }))} />
             <Select className="w-40" value={containers.includes(container) ? container : containers[0]} onChange={setContainer}
               options={containers.map((c) => ({ value: c, label: c }))} />
-            {cur && cur.containers.map((c) => (
-              <Badge key={c.name} variant={c.ready ? "success" : "danger"}>{c.name}: {c.state}{c.restarts ? ` · 重启 ${c.restarts}` : ""}</Badge>
+            {curContainers.map((c) => (
+              <Badge key={c.name} variant={c.ready ? "success" : c.state === "pending" ? "warning" : "danger"}>{c.name}: {c.state}{c.restarts ? ` · 重启 ${c.restarts}` : ""}</Badge>
             ))}
             {cur?.started_at && <span className="text-[12px] text-ink-faint">启动于 {timeAgo(cur.started_at)}</span>}
           </div>
